@@ -8,6 +8,7 @@ function App() {
   const [search, setSearch] = useState("");
   const [priority, setPriority] = useState("medium");
   const [category, setCategory] = useState("personal");
+  const [repeat, setRepeat] = useState("none");
 
   const today = new Date();
 
@@ -32,20 +33,81 @@ function App() {
     localStorage.setItem("tasks", JSON.stringify(tasks));
   }, [tasks]);
 
-  // Request notification permission when app starts
+  // Register Android notification action buttons and request permission
   useEffect(() => {
     const setupNotifications = async () => {
       try {
+        await LocalNotifications.registerActionTypes({
+          types: [
+            {
+              id: "DOVIO_SNOOZE",
+              actions: [
+                {
+                  id: "SNOOZE_5",
+                  title: "Snooze 5 min",
+                },
+                {
+                  id: "SNOOZE_10",
+                  title: "Snooze 10 min",
+                },
+                {
+                  id: "SNOOZE_30",
+                  title: "Snooze 30 min",
+                },
+              ],
+            },
+          ],
+        });
+
         const permission =
           await LocalNotifications.requestPermissions();
 
         console.log("Notification permission:", permission);
       } catch (error) {
-        console.error("Notification permission error:", error);
+        console.error("Notification setup error:", error);
       }
     };
 
     setupNotifications();
+  }, []);
+
+  // Handle notification action buttons
+  useEffect(() => {
+    let listenerHandle;
+
+    const setupActionListener = async () => {
+      listenerHandle = await LocalNotifications.addListener(
+        "localNotificationActionPerformed",
+        async (event) => {
+          console.log("Notification action:", event);
+
+          const actionId = event.actionId;
+          const notification = event.notification;
+
+          if (!notification) {
+            return;
+          }
+
+          const taskText = notification.extra?.taskText || notification.body;
+
+          if (actionId === "SNOOZE_5") {
+            await snoozeReminder(taskText, 5);
+          } else if (actionId === "SNOOZE_10") {
+            await snoozeReminder(taskText, 10);
+          } else if (actionId === "SNOOZE_30") {
+            await snoozeReminder(taskText, 30);
+          }
+        }
+      );
+    };
+
+    setupActionListener();
+
+    return () => {
+      if (listenerHandle) {
+        listenerHandle.remove();
+      }
+    };
   }, []);
 
   // Check notification permission
@@ -81,6 +143,52 @@ function App() {
     }
   };
 
+  // Schedule a new reminder after snoozing
+  const snoozeReminder = async (taskText, minutes) => {
+    const allowed = await checkNotificationPermission();
+
+    if (!allowed) {
+      return;
+    }
+
+    try {
+      // Android notification IDs must fit in a 32-bit integer
+      const notificationId =
+        Math.floor(Math.random() * 2000000000) + 1;
+
+      const snoozeDate = new Date(
+        Date.now() + minutes * 60 * 1000
+      );
+
+      await LocalNotifications.schedule({
+        notifications: [
+          {
+            id: notificationId,
+            title: "Dovio Reminder 🔔",
+            body: taskText,
+            actionTypeId: "DOVIO_SNOOZE",
+            extra: {
+              taskText: taskText,
+            },
+            schedule: {
+              at: snoozeDate,
+              allowWhileIdle: true,
+            },
+          },
+        ],
+      });
+
+      console.log(
+        `Snoozed for ${minutes} minutes. New reminder:`,
+        snoozeDate.toString()
+      );
+    } catch (error) {
+      console.error("Snooze scheduling error:", error);
+
+      alert("Could not snooze the reminder.");
+    }
+  };
+
   // Test notification
   const testNotification = async () => {
     const allowed = await checkNotificationPermission();
@@ -91,7 +199,7 @@ function App() {
 
     try {
       const notificationId = Math.floor(
-        Math.random() * 1000000
+        Math.random() * 2000000000
       );
 
       console.log("Scheduling test notification...");
@@ -102,6 +210,10 @@ function App() {
             id: notificationId,
             title: "Dovio Reminder 🔔",
             body: "Your test reminder is working!",
+            actionTypeId: "DOVIO_SNOOZE",
+            extra: {
+              taskText: "Your test reminder is working!",
+            },
             schedule: {
               at: new Date(Date.now() + 10000),
               allowWhileIdle: true,
@@ -111,7 +223,6 @@ function App() {
       });
 
       console.log("Test notification scheduled.");
-
       alert("Test notification scheduled. Wait 10 seconds.");
     } catch (error) {
       console.error(
@@ -126,116 +237,128 @@ function App() {
   };
 
   // Add task
-const addTask = async () => {
-  if (task.trim() === "") {
-    return;
-  }
+  const addTask = async () => {
+    if (task.trim() === "") {
+      return;
+    }
 
-  const allowed = await checkNotificationPermission();
+    const allowed = await checkNotificationPermission();
 
-  if (!allowed) {
-    return;
-  }
+    if (!allowed) {
+      return;
+    }
 
-  const newTask = {
-    id: Math.floor(Date.now() / 1000),
-    text: task,
-    completed: false,
-    priority: priority,
-    category: category,
-    dueDate: dueDate,
-    color: color,
-    reminder: reminder,
-  };
+    const newTask = {
+      id: Math.floor(Date.now() / 1000),
+      text: task,
+      completed: false,
+      priority: priority,
+      category: category,
+      dueDate: dueDate,
+      color: color,
+      reminder: reminder,
+    };
 
-  // Create reminder date
-  const [year, month, day] = dueDate
-    .split("-")
-    .map(Number);
+    // Create reminder date using local device time
+    const [year, month, day] = dueDate
+      .split("-")
+      .map(Number);
 
-  const [hours, minutes] = reminder
-    .split(":")
-    .map(Number);
+    const [hours, minutes] = reminder
+      .split(":")
+      .map(Number);
 
-  const reminderDate = new Date(
-    year,
-    month - 1,
-    day,
-    hours,
-    minutes,
-    0,
-    0
-  );
-
-  console.log(
-    "Reminder date:",
-    reminderDate.toString()
-  );
-
-  console.log(
-    "Current date:",
-    new Date().toString()
-  );
-
-  // Make sure reminder is in the future
-  if (reminderDate <= new Date()) {
-    alert(
-      "Please select a future reminder time."
+    const reminderDate = new Date(
+      year,
+      month - 1,
+      day,
+      hours,
+      minutes,
+      0,
+      0
     );
-    return;
-  }
-
-  try {
-    await LocalNotifications.schedule({
-      notifications: [
-        {
-          id: newTask.id,
-          title: "Dovio Reminder 🔔",
-          body: newTask.text,
-          schedule: {
-            at: reminderDate,
-            allowWhileIdle: true,
-          },
-        },
-      ],
-    });
 
     console.log(
-      "Reminder successfully scheduled!"
+      "Reminder date:",
+      reminderDate.toString()
     );
 
-    // Add task only after notification is scheduled
-    setTasks((previousTasks) => [
-      ...previousTasks,
-      newTask,
-    ]);
-
-    setTask("");
-
-    const now = new Date();
-
-    setDueDate(
-      now.toISOString().split("T")[0]
+    console.log(
+      "Current date:",
+      new Date().toString()
     );
 
-    setReminder(
-      now.toTimeString().slice(0, 5)
-    );
+    // Make sure reminder is in the future
+    if (reminderDate <= new Date()) {
+      alert("Please select a future reminder time.");
+      return;
+    }
 
-  } catch (error) {
-    console.error(
-      "Reminder scheduling error:",
-      error
-    );
+    try {
+      await LocalNotifications.schedule({
+        notifications: [
+          {
+            id: newTask.id,
+            title: "Dovio Reminder 🔔",
+            body: newTask.text,
+            actionTypeId: "DOVIO_SNOOZE",
+            extra: {
+              taskText: newTask.text,
+            },
+            schedule: {
+              at: reminderDate,
+              allowWhileIdle: true,
+            },
+          },
+        ],
+      });
 
-    alert(
-      "Could not schedule the reminder. Check Android Logcat for the exact error."
-    );
-  }
-};
+      console.log(
+        "Reminder successfully scheduled!"
+      );
+
+      // Add task only after notification is scheduled
+      setTasks((previousTasks) => [
+        ...previousTasks,
+        newTask,
+      ]);
+
+      setTask("");
+
+      const now = new Date();
+
+      setDueDate(
+        now.toISOString().split("T")[0]
+      );
+
+      setReminder(
+        now.toTimeString().slice(0, 5)
+      );
+    } catch (error) {
+      console.error(
+        "Reminder scheduling error:",
+        error
+      );
+
+      alert(
+        "Could not schedule the reminder. Check Android Logcat for the exact error."
+      );
+    }
+  };
 
   // Delete task
-  const deleteTask = (id) => {
+  const deleteTask = async (id) => {
+    try {
+      await LocalNotifications.cancel({
+        notifications: [{ id }],
+      });
+    } catch (error) {
+      console.log(
+        "Notification cancel error:",
+        error
+      );
+    }
+
     setTasks((previousTasks) =>
       previousTasks.filter(
         (item) => item.id !== id
@@ -393,9 +516,7 @@ const addTask = async () => {
           }
         >
           <option value="low">Low</option>
-          <option value="medium">
-            Medium
-          </option>
+          <option value="medium">Medium</option>
           <option value="high">High</option>
         </select>
 
@@ -419,11 +540,20 @@ const addTask = async () => {
           />
         </div>
 
+        <select
+            value={repeat}
+            onChange={(e) => setRepeat(e.target.value)}
+          >
+            <option value="none">No Repeat</option>
+            <option value="daily">Every Day</option>
+            <option value="weekly">Every Week</option>
+            <option value="monthly">Every Month</option>
+          </select>
+
         <button onClick={addTask}>
           Add
         </button>
       </div>
-
 
       <div className="filter-buttons">
         <button
