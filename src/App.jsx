@@ -3,103 +3,293 @@ import { LocalNotifications } from "@capacitor/local-notifications";
 import "./App.css";
 
 function App() {
+  // =========================================================
+  // STATE
+  // =========================================================
+
   const [task, setTask] = useState("");
-  const [filter, setFilter] = useState("all");
-  const [search, setSearch] = useState("");
+  // const [search, setSearch] = useState("");
   const [priority, setPriority] = useState("medium");
   const [category, setCategory] = useState("personal");
+
   const [repeat, setRepeat] = useState("none");
 
-  const today = new Date();
+  const [showAddTask, setShowAddTask] = useState(false);
+  const [showDateTimePopup, setShowDateTimePopup] =
+    useState(false);
+  
+
+  const [openMenuId, setOpenMenuId] = useState(null);
+
+  const [editingTask, setEditingTask] = useState(null);
+
+  const [darkMode, setDarkMode] = useState(false);
+  const [calendarMonth, setCalendarMonth] = useState(
+  new Date()
+);
+const [selectedQuickDate, setSelectedQuickDate] =
+  useState("today");
+
+  // =========================================================
+  // DATE HELPERS
+  // =========================================================
+
+  const formatDate = (date) => {
+    const year = date.getFullYear();
+
+    const month = String(
+      date.getMonth() + 1
+    ).padStart(2, "0");
+
+    const day = String(
+      date.getDate()
+    ).padStart(2, "0");
+
+    return `${year}-${month}-${day}`;
+  };
+
+  const getToday = () => {
+    return formatDate(new Date());
+  };
+
+  const getTomorrow = () => {
+    const tomorrow = new Date();
+
+    tomorrow.setDate(
+      tomorrow.getDate() + 1
+    );
+
+    return formatDate(tomorrow);
+  };
+
+  // =========================================================
+  // NEW TASK DATE/TIME
+  // =========================================================
 
   const [dueDate, setDueDate] = useState(
-    today.toISOString().split("T")[0]
+    getToday()
   );
 
   const [reminder, setReminder] = useState(
-    today.toTimeString().slice(0, 5)
+    new Date()
+      .toTimeString()
+      .slice(0, 5)
   );
 
-  const [color, setColor] = useState("#8b5cf6");
-  const [darkMode, setDarkMode] = useState(false);
+
+  // =========================================================
+// CALENDAR HELPERS
+// =========================================================
+
+const getMonthName = (date) => {
+  return date.toLocaleDateString("en-US", {
+    month: "long",
+    year: "numeric",
+  });
+};
+
+const getCalendarDays = (date) => {
+  const year = date.getFullYear();
+  const month = date.getMonth();
+
+  const firstDay = new Date(
+    year,
+    month,
+    1
+  ).getDay();
+
+  const daysInMonth = new Date(
+    year,
+    month + 1,
+    0
+  ).getDate();
+
+  const days = [];
+
+  // Empty spaces before first day
+  for (let i = 0; i < firstDay; i++) {
+    days.push(null);
+  }
+
+  // Actual days
+  for (let day = 1; day <= daysInMonth; day++) {
+    days.push(day);
+  }
+
+  return days;
+};
+
+const changeCalendarMonth = (amount) => {
+  setCalendarMonth(
+    (previous) =>
+      new Date(
+        previous.getFullYear(),
+        previous.getMonth() + amount,
+        1
+      )
+  );
+};
+
+const selectCalendarDate = (day) => {
+  if (!day) return;
+
+  const year = calendarMonth.getFullYear();
+
+  const month = String(
+    calendarMonth.getMonth() + 1
+  ).padStart(2, "0");
+
+  const selectedDay = String(day).padStart(2, "0");
+
+  const selectedDate =
+    `${year}-${month}-${selectedDay}`;
+
+  setDueDate(selectedDate);
+};
+
+  // =========================================================
+  // TASKS
+  // =========================================================
 
   const [tasks, setTasks] = useState(() => {
-    const savedTasks = localStorage.getItem("tasks");
-    return savedTasks ? JSON.parse(savedTasks) : [];
+    const savedTasks =
+      localStorage.getItem("tasks");
+
+    return savedTasks
+      ? JSON.parse(savedTasks)
+      : [];
   });
 
-  // Save tasks
+  // =========================================================
+  // SAVE TASKS
+  // =========================================================
+
   useEffect(() => {
-    localStorage.setItem("tasks", JSON.stringify(tasks));
+    localStorage.setItem(
+      "tasks",
+      JSON.stringify(tasks)
+    );
   }, [tasks]);
 
-  // Register Android notification action buttons and request permission
+  // =========================================================
+  // NOTIFICATION SETUP
+  // =========================================================
+
   useEffect(() => {
-    const setupNotifications = async () => {
-      try {
-        await LocalNotifications.registerActionTypes({
-          types: [
+    const setupNotifications =
+      async () => {
+        try {
+          await LocalNotifications.registerActionTypes(
             {
-              id: "DOVIO_SNOOZE",
-              actions: [
+              types: [
                 {
-                  id: "SNOOZE_5",
-                  title: "Snooze 5 min",
-                },
-                {
-                  id: "SNOOZE_10",
-                  title: "Snooze 10 min",
-                },
-                {
-                  id: "SNOOZE_30",
-                  title: "Snooze 30 min",
+                  id: "DOVIO_SNOOZE",
+
+                  actions: [
+                    {
+                      id: "SNOOZE_5",
+                      title:
+                        "Snooze 5 min",
+                    },
+                    {
+                      id: "SNOOZE_10",
+                      title:
+                        "Snooze 10 min",
+                    },
+                    {
+                      id: "SNOOZE_30",
+                      title:
+                        "Snooze 30 min",
+                    },
+                  ],
                 },
               ],
-            },
-          ],
-        });
+            }
+          );
 
-        const permission =
-          await LocalNotifications.requestPermissions();
+          const permission =
+            await LocalNotifications.requestPermissions();
 
-        console.log("Notification permission:", permission);
-      } catch (error) {
-        console.error("Notification setup error:", error);
-      }
-    };
+          console.log(
+            "Notification permission:",
+            permission
+          );
+        } catch (error) {
+          console.error(
+            "Notification setup error:",
+            error
+          );
+        }
+      };
 
     setupNotifications();
   }, []);
 
-  // Handle notification action buttons
+  // =========================================================
+  // NOTIFICATION ACTION LISTENER
+  // =========================================================
+
   useEffect(() => {
     let listenerHandle;
 
-    const setupActionListener = async () => {
-      listenerHandle = await LocalNotifications.addListener(
-        "localNotificationActionPerformed",
-        async (event) => {
-          console.log("Notification action:", event);
+    const setupActionListener =
+      async () => {
+        listenerHandle =
+          await LocalNotifications.addListener(
+            "localNotificationActionPerformed",
+            async (event) => {
+              console.log(
+                "Notification action:",
+                event
+              );
 
-          const actionId = event.actionId;
-          const notification = event.notification;
+              const actionId =
+                event.actionId;
 
-          if (!notification) {
-            return;
-          }
+              const notification =
+                event.notification;
 
-          const taskText = notification.extra?.taskText || notification.body;
+              if (!notification) {
+                return;
+              }
 
-          if (actionId === "SNOOZE_5") {
-            await snoozeReminder(taskText, 5);
-          } else if (actionId === "SNOOZE_10") {
-            await snoozeReminder(taskText, 10);
-          } else if (actionId === "SNOOZE_30") {
-            await snoozeReminder(taskText, 30);
-          }
-        }
-      );
-    };
+              const taskText =
+                notification.extra
+                  ?.taskText ||
+                notification.body;
+
+              if (
+                actionId ===
+                "SNOOZE_5"
+              ) {
+                await snoozeReminder(
+                  taskText,
+                  5
+                );
+              }
+
+              if (
+                actionId ===
+                "SNOOZE_10"
+              ) {
+                await snoozeReminder(
+                  taskText,
+                  10
+                );
+              }
+
+              if (
+                actionId ===
+                "SNOOZE_30"
+              ) {
+                await snoozeReminder(
+                  taskText,
+                  30
+                );
+              }
+            }
+          );
+      };
 
     setupActionListener();
 
@@ -110,229 +300,336 @@ function App() {
     };
   }, []);
 
-  // Check notification permission
-  const checkNotificationPermission = async () => {
-    try {
-      const permission =
-        await LocalNotifications.checkPermissions();
+  // =========================================================
+  // CHECK NOTIFICATION PERMISSION
+  // =========================================================
 
-      console.log("Current notification permission:", permission);
+  const checkNotificationPermission =
+    async () => {
+      try {
+        const permission =
+          await LocalNotifications.checkPermissions();
 
-      if (permission.display !== "granted") {
-        const result =
-          await LocalNotifications.requestPermissions();
+        console.log(
+          "Current notification permission:",
+          permission
+        );
 
-        console.log("Requested notification permission:", result);
+        if (
+          permission.display !==
+          "granted"
+        ) {
+          const result =
+            await LocalNotifications.requestPermissions();
 
-        if (result.display !== "granted") {
-          alert(
-            "Dovio does not have notification permission. Please allow notifications in Android Settings."
+          console.log(
+            "Requested notification permission:",
+            result
           );
 
-          return false;
+          if (
+            result.display !==
+            "granted"
+          ) {
+            alert(
+              "Dovio does not have notification permission. Please allow notifications in Android Settings."
+            );
+
+            return false;
+          }
         }
+
+        return true;
+      } catch (error) {
+        console.error(
+          "Notification permission error:",
+          error
+        );
+
+        alert(
+          "Could not get notification permission."
+        );
+
+        return false;
       }
+    };
 
-      return true;
-    } catch (error) {
-      console.error("Notification permission error:", error);
+  // =========================================================
+  // SNOOZE
+  // =========================================================
 
-      alert("Could not get notification permission.");
-
-      return false;
-    }
-  };
-
-  // Schedule a new reminder after snoozing
-  const snoozeReminder = async (taskText, minutes) => {
-    const allowed = await checkNotificationPermission();
+  const snoozeReminder = async (
+    taskText,
+    minutes
+  ) => {
+    const allowed =
+      await checkNotificationPermission();
 
     if (!allowed) {
       return;
     }
 
     try {
-      // Android notification IDs must fit in a 32-bit integer
       const notificationId =
-        Math.floor(Math.random() * 2000000000) + 1;
+        Math.floor(
+          Math.random() *
+            2000000000
+        ) + 1;
 
-      const snoozeDate = new Date(
-        Date.now() + minutes * 60 * 1000
+      const snoozeDate =
+        new Date(
+          Date.now() +
+            minutes *
+              60 *
+              1000
+        );
+
+      await LocalNotifications.schedule(
+        {
+          notifications: [
+            {
+              id: notificationId,
+
+              title:
+                "Dovio Reminder 🔔",
+
+              body: taskText,
+
+              actionTypeId:
+                "DOVIO_SNOOZE",
+
+              extra: {
+                taskText:
+                  taskText,
+              },
+
+              schedule: {
+                at: snoozeDate,
+                allowWhileIdle:
+                  true,
+              },
+            },
+          ],
+        }
       );
-
-      await LocalNotifications.schedule({
-        notifications: [
-          {
-            id: notificationId,
-            title: "Dovio Reminder 🔔",
-            body: taskText,
-            actionTypeId: "DOVIO_SNOOZE",
-            extra: {
-              taskText: taskText,
-            },
-            schedule: {
-              at: snoozeDate,
-              allowWhileIdle: true,
-            },
-          },
-        ],
-      });
 
       console.log(
-        `Snoozed for ${minutes} minutes. New reminder:`,
-        snoozeDate.toString()
+        `Snoozed for ${minutes} minutes`
       );
-    } catch (error) {
-      console.error("Snooze scheduling error:", error);
-
-      alert("Could not snooze the reminder.");
-    }
-  };
-
-  // Test notification
-  const testNotification = async () => {
-    const allowed = await checkNotificationPermission();
-
-    if (!allowed) {
-      return;
-    }
-
-    try {
-      const notificationId = Math.floor(
-        Math.random() * 2000000000
-      );
-
-      console.log("Scheduling test notification...");
-
-      await LocalNotifications.schedule({
-        notifications: [
-          {
-            id: notificationId,
-            title: "Dovio Reminder 🔔",
-            body: "Your test reminder is working!",
-            actionTypeId: "DOVIO_SNOOZE",
-            extra: {
-              taskText: "Your test reminder is working!",
-            },
-            schedule: {
-              at: new Date(Date.now() + 10000),
-              allowWhileIdle: true,
-            },
-          },
-        ],
-      });
-
-      console.log("Test notification scheduled.");
-      alert("Test notification scheduled. Wait 10 seconds.");
     } catch (error) {
       console.error(
-        "Could not schedule notification:",
+        "Snooze scheduling error:",
         error
       );
 
       alert(
-        "Notification could not be scheduled. Check Android Logcat."
+        "Could not snooze the reminder."
       );
     }
   };
 
-  // Add task
+  // =========================================================
+  // SCHEDULE NOTIFICATION
+  // =========================================================
+
+  const scheduleNotification =
+    async (
+      taskData
+    ) => {
+      const [
+        year,
+        month,
+        day,
+      ] = taskData.dueDate
+        .split("-")
+        .map(Number);
+
+      const [
+        hours,
+        minutes,
+      ] = taskData.reminder
+        .split(":")
+        .map(Number);
+
+      const reminderDate =
+        new Date(
+          year,
+          month - 1,
+          day,
+          hours,
+          minutes,
+          0,
+          0
+        );
+
+      if (
+        reminderDate <=
+        new Date()
+      ) {
+        throw new Error(
+          "Please select a future reminder time."
+        );
+      }
+
+      await LocalNotifications.schedule(
+        {
+          notifications: [
+            {
+              id: taskData.id,
+
+              title:
+                "Dovio Reminder 🔔",
+
+              body: taskData.text,
+
+              actionTypeId:
+                "DOVIO_SNOOZE",
+
+              extra: {
+                taskText:
+                  taskData.text,
+              },
+
+              schedule: {
+                at: reminderDate,
+
+                allowWhileIdle:
+                  true,
+
+                repeats:
+                  taskData.repeat !==
+                  "none",
+
+                every:
+                  taskData.repeat ===
+                  "daily"
+                    ? "day"
+                    : taskData.repeat ===
+                      "weekly"
+                    ? "week"
+                    : taskData.repeat ===
+                      "monthly"
+                    ? "month"
+                    : undefined,
+              },
+            },
+          ],
+        }
+      );
+    };
+
+  // =========================================================
+  // CANCEL NOTIFICATION
+  // =========================================================
+
+  const cancelNotification =
+    async (id) => {
+      try {
+        await LocalNotifications.cancel(
+          {
+            notifications: [
+              {
+                id: id,
+              },
+            ],
+          }
+        );
+      } catch (error) {
+        console.log(
+          "Notification cancel error:",
+          error
+        );
+      }
+    };
+
+  // =========================================================
+  // TODAY
+  // =========================================================
+
+  const selectToday = () => {
+    setDueDate(getToday());
+  };
+
+  // =========================================================
+  // TOMORROW
+  // =========================================================
+
+  const selectTomorrow = () => {
+    setDueDate(
+      getTomorrow()
+    );
+  };
+
+  // =========================================================
+  // ADD TASK
+  // =========================================================
+
   const addTask = async () => {
-    if (task.trim() === "") {
+    if (
+      task.trim() === ""
+    ) {
       return;
     }
 
-    const allowed = await checkNotificationPermission();
+    const allowed =
+      await checkNotificationPermission();
 
     if (!allowed) {
       return;
     }
 
     const newTask = {
-      id: Math.floor(Date.now() / 1000),
-      text: task,
+      id: Math.floor(
+        Date.now() / 1000
+      ),
+
+      text: task.trim(),
+
       completed: false,
+
       priority: priority,
+
       category: category,
+
       dueDate: dueDate,
-      color: color,
+
       reminder: reminder,
+
+      repeat: repeat,
+
+      color: "#8b5cf6",
     };
 
-    // Create reminder date using local device time
-    const [year, month, day] = dueDate
-      .split("-")
-      .map(Number);
-
-    const [hours, minutes] = reminder
-      .split(":")
-      .map(Number);
-
-    const reminderDate = new Date(
-      year,
-      month - 1,
-      day,
-      hours,
-      minutes,
-      0,
-      0
-    );
-
-    console.log(
-      "Reminder date:",
-      reminderDate.toString()
-    );
-
-    console.log(
-      "Current date:",
-      new Date().toString()
-    );
-
-    // Make sure reminder is in the future
-    if (reminderDate <= new Date()) {
-      alert("Please select a future reminder time.");
-      return;
-    }
-
     try {
-      await LocalNotifications.schedule({
-        notifications: [
-          {
-            id: newTask.id,
-            title: "Dovio Reminder 🔔",
-            body: newTask.text,
-            actionTypeId: "DOVIO_SNOOZE",
-            extra: {
-              taskText: newTask.text,
-            },
-            schedule: {
-              at: reminderDate,
-              allowWhileIdle: true,
-            },
-          },
-        ],
-      });
-
-      console.log(
-        "Reminder successfully scheduled!"
+      await scheduleNotification(
+        newTask
       );
 
-      // Add task only after notification is scheduled
-      setTasks((previousTasks) => [
-        ...previousTasks,
-        newTask,
-      ]);
+      setTasks(
+        (previousTasks) => [
+          ...previousTasks,
+          newTask,
+        ]
+      );
 
       setTask("");
 
-      const now = new Date();
+      setRepeat("none");
 
       setDueDate(
-        now.toISOString().split("T")[0]
+        getToday()
       );
 
       setReminder(
-        now.toTimeString().slice(0, 5)
+        new Date()
+          .toTimeString()
+          .slice(0, 5)
+      );
+
+      setShowAddTask(false);
+
+      console.log(
+        "Task and reminder created."
       );
     } catch (error) {
       console.error(
@@ -341,335 +638,838 @@ function App() {
       );
 
       alert(
-        "Could not schedule the reminder. Check Android Logcat for the exact error."
+        error.message ||
+          "Could not schedule the reminder."
       );
     }
   };
 
-  // Delete task
-  const deleteTask = async (id) => {
-    try {
-      await LocalNotifications.cancel({
-        notifications: [{ id }],
-      });
-    } catch (error) {
-      console.log(
-        "Notification cancel error:",
-        error
-      );
-    }
+  // =========================================================
+  // COMPLETE TASK
+  // =========================================================
 
-    setTasks((previousTasks) =>
-      previousTasks.filter(
-        (item) => item.id !== id
-      )
+  const completeTask = async (
+    id
+  ) => {
+    // Cancel its reminder
+    await cancelNotification(id);
+
+    // Remove from active list
+    setTasks(
+      (previousTasks) =>
+        previousTasks.filter(
+          (item) =>
+            item.id !== id
+        )
     );
   };
 
-  // Complete / Undo task
-  const toggleTask = (id) => {
-    setTasks((previousTasks) =>
-      previousTasks.map((item) => {
-        if (item.id === id) {
-          return {
-            ...item,
-            completed: !item.completed,
-          };
-        }
+  // =========================================================
+  // DELETE TASK
+  // =========================================================
 
-        return item;
-      })
+  const deleteTask = async (
+    id
+  ) => {
+    await cancelNotification(id);
+
+    setTasks(
+      (previousTasks) =>
+        previousTasks.filter(
+          (item) =>
+            item.id !== id
+        )
     );
+
+    setOpenMenuId(null);
   };
 
-  // Edit task
-  const editTask = (id) => {
-    const taskToEdit = tasks.find(
-      (item) => item.id === id
-    );
+  // =========================================================
+  // START EDITING
+  // =========================================================
 
-    if (!taskToEdit) {
-      return;
-    }
+  const startEditTask = (
+    taskItem
+  ) => {
+    setEditingTask({
+      ...taskItem,
+    });
 
-    const newTask = prompt(
-      "Edit your task:",
-      taskToEdit.text
-    );
-
-    if (
-      newTask === null ||
-      newTask.trim() === ""
-    ) {
-      return;
-    }
-
-    setTasks((previousTasks) =>
-      previousTasks.map((item) => {
-        if (item.id === id) {
-          return {
-            ...item,
-            text: newTask,
-          };
-        }
-
-        return item;
-      })
-    );
+    setOpenMenuId(null);
   };
 
-  // Progress
-  const completedTasks = tasks.filter(
-    (task) => task.completed
-  ).length;
+  // =========================================================
+  // SAVE EDITED TASK
+  // =========================================================
 
-  const totalTasks = tasks.length;
+  const saveEditedTask =
+    async () => {
+      if (
+        !editingTask ||
+        editingTask.text.trim() ===
+          ""
+      ) {
+        return;
+      }
 
-  const progress =
-    totalTasks === 0
-      ? 0
-      : Math.round(
-          (completedTasks / totalTasks) * 100
+      const allowed =
+        await checkNotificationPermission();
+
+      if (!allowed) {
+        return;
+      }
+
+      try {
+        // Cancel old reminder
+        await cancelNotification(
+          editingTask.id
         );
 
-  // Filtering
-  const filteredTasks = tasks.filter((task) => {
-    if (
-      filter === "active" &&
-      task.completed
-    ) {
-      return false;
-    }
+        // Schedule new reminder
+        await scheduleNotification(
+          editingTask
+        );
 
-    if (
-      filter === "completed" &&
-      !task.completed
-    ) {
-      return false;
-    }
+        // Update task
+        setTasks(
+          (previousTasks) =>
+            previousTasks.map(
+              (item) =>
+                item.id ===
+                editingTask.id
+                  ? editingTask
+                  : item
+            )
+        );
 
-    if (
-      !task.text
-        .toLowerCase()
-        .includes(search.toLowerCase())
-    ) {
-      return false;
-    }
+        setEditingTask(null);
 
-    return true;
-  });
+        console.log(
+          "Task edited and reminder rescheduled."
+        );
+      } catch (error) {
+        console.error(
+          "Edit reminder error:",
+          error
+        );
+
+        alert(
+          error.message ||
+            "Could not update reminder."
+        );
+      }
+    };
+
+  // =========================================================
+  // FILTER SEARCH
+  // =========================================================
+
+  const filteredTasks = tasks;
+
+  // =========================================================
+  // DISPLAY DATE
+  // =========================================================
+
+  const formatDisplayDate =
+    (dateString) => {
+      const date =
+        new Date(
+          dateString +
+            "T00:00:00"
+        );
+
+      const today =
+        new Date();
+
+      const tomorrow =
+        new Date();
+
+      tomorrow.setDate(
+        tomorrow.getDate() +
+          1
+      );
+
+      if (
+        dateString ===
+        formatDate(today)
+      ) {
+        return "Today";
+      }
+
+      if (
+        dateString ===
+        formatDate(tomorrow)
+      ) {
+        return "Tomorrow";
+      }
+
+      return date.toLocaleDateString(
+        undefined,
+        {
+          month: "short",
+          day: "numeric",
+          year: "numeric",
+        }
+      );
+    };
+
+  // =========================================================
+  // UI
+  // =========================================================
 
   return (
     <div
       className={`container ${
-        darkMode ? "dark" : ""
+        darkMode
+          ? "dark"
+          : ""
       }`}
     >
+
+      {/* HEADER */}
+
       <div className="header">
-        <h1>My Todo App</h1>
+        <h1>Dovio</h1>
 
         <button
           className="dark-mode-button"
           onClick={() =>
-            setDarkMode(!darkMode)
+            setDarkMode(
+              !darkMode
+            )
           }
         >
-          {darkMode ? "☀️" : "🌙"}
+          {darkMode
+            ? "☀️"
+            : "🌙"}
         </button>
       </div>
 
-      <div className="progress-section">
-        <div className="progress-header">
-          <span>Today's Progress</span>
-          <span>{progress}%</span>
-        </div>
+      {/* ADD TASK BUTTON */}
 
-        <p className="progress-count">
-          {completedTasks} of {totalTasks} tasks
-          completed
-        </p>
-
-        <div className="progress-bar">
-          <div
-            className="progress-fill"
-            style={{
-              width: `${progress}%`,
-            }}
-          />
-        </div>
-      </div>
-
-      <div className="input-section">
-        <input
-          value={task}
-          className="task-input"
-          onChange={(e) =>
-            setTask(e.target.value)
-          }
-          placeholder="Enter a task"
-        />
-
-        <select
-          value={priority}
-          onChange={(e) =>
-            setPriority(e.target.value)
-          }
-        >
-          <option value="low">Low</option>
-          <option value="medium">Medium</option>
-          <option value="high">High</option>
-        </select>
-
-        <div className="date-field">
-          <input
-            type="date"
-            value={dueDate}
-            onChange={(e) =>
-              setDueDate(e.target.value)
-            }
-          />
-        </div>
-
-        <div className="date-field">
-          <input
-            type="time"
-            value={reminder}
-            onChange={(e) =>
-              setReminder(e.target.value)
-            }
-          />
-        </div>
-
-        <select
-            value={repeat}
-            onChange={(e) => setRepeat(e.target.value)}
-          >
-            <option value="none">No Repeat</option>
-            <option value="daily">Every Day</option>
-            <option value="weekly">Every Week</option>
-            <option value="monthly">Every Month</option>
-          </select>
-
-        <button onClick={addTask}>
-          Add
-        </button>
-      </div>
-
-      <div className="filter-buttons">
+      {!showAddTask && (
         <button
-          className={
-            filter === "all"
-              ? "active-filter"
-              : ""
-          }
+          className="add-task-main-button"
           onClick={() =>
-            setFilter("all")
+            setShowAddTask(true)
           }
         >
-          All
+          + Add Task
         </button>
+      )}
 
-        <button
-          className={
-            filter === "active"
-              ? "active-filter"
-              : ""
-          }
-          onClick={() =>
-            setFilter("active")
-          }
-        >
-          Active
-        </button>
+      {/* ADD TASK PANEL */}
 
-        <button
-          className={
-            filter === "completed"
-              ? "active-filter"
-              : ""
-          }
-          onClick={() =>
-            setFilter("completed")
-          }
-        >
-          Completed
-        </button>
-      </div>
+      {showAddTask && (
+<div className="add-task-panel">
 
-      <div className="search-section">
-        <input
-          type="text"
-          value={search}
-          onChange={(e) =>
-            setSearch(e.target.value)
-          }
-          placeholder="🔍 Search tasks..."
-        />
-      </div>
+  <input
+    className="task-input"
+    value={task}
+    onChange={(e) =>
+      setTask(e.target.value)
+    }
+    placeholder="What do you need to do?"
+    autoFocus
+  />
 
-      <ul>
-        {filteredTasks.map((task) => (
-          <li
-            className="task"
-            key={task.id}
-            style={{
-              borderLeft: `6px solid ${task.color}`,
-            }}
-          >
-            <div className="task-top">
-              {task.dueDate && (
-                <span className="task-date">
-                  📅 {task.dueDate}
-                </span>
-              )}
+  <div className="task-options-row">
 
-              {task.reminder && (
-                <span className="task-date">
-                  ⏰ {task.reminder}
-                </span>
-              )}
+    {/* DATE OPTIONS */}
 
-              <span
-                className={`priority ${task.priority}`}
-              >
-                {task.priority}
-              </span>
+    <div className="task-options">
+
+      {/* TODAY */}
+      <button
+        type="button"
+        onClick={() => {
+          const today = getToday();
+
+          setDueDate(today);
+          setSelectedQuickDate("today");
+          setCalendarMonth(new Date());
+          setShowDateTimePopup(true);
+        }}
+        className={
+          dueDate === getToday()
+            ? "selected-option"
+            : ""
+        }
+      >
+        <span>Today</span>
+
+        {dueDate === getToday() && (
+          <span className="time-icon">🕐</span>
+        )}
+      </button>
+
+
+      {/* TOMORROW */}
+      <button
+        type="button"
+        onClick={() => {
+          const tomorrow = getTomorrow();
+
+          setDueDate(tomorrow);
+          setSelectedQuickDate("tomorrow");
+
+          const tomorrowDate = new Date();
+
+          tomorrowDate.setDate(
+            tomorrowDate.getDate() + 1
+          );
+
+          setCalendarMonth(tomorrowDate);
+          setShowDateTimePopup(true);
+        }}
+        className={
+          dueDate === getTomorrow()
+            ? "selected-option"
+            : ""
+        }
+      >
+        <span>Tomorrow</span>
+
+        {dueDate === getTomorrow() && (
+          <span className="time-icon">🕐</span>
+        )}
+      </button>
+
+
+      {/* CUSTOM DATE */}
+      <button
+        type="button"
+        onClick={() => {
+          setSelectedQuickDate("custom");
+          setShowDateTimePopup(true);
+        }}
+        className={
+          dueDate !== getToday() &&
+          dueDate !== getTomorrow()
+            ? "selected-option"
+            : ""
+        }
+      >
+        🕐
+      </button>
+
+    </div>
+
+
+    {/* ACTION BUTTONS */}
+
+    <div className="add-task-actions">
+
+      <button onClick={addTask}>
+        Add Task
+      </button>
+
+      <button
+        className="cancel-button"
+        onClick={() =>
+          setShowAddTask(false)
+        }
+      >
+        Cancel
+      </button>
+
+    </div>
+
+  </div>
+
+</div>
+      )}
+
+      
+      
+      {/* TASK LIST */}
+
+      <div className="task-list">
+
+        {filteredTasks.length ===
+          0 && (
+          <div className="empty-state">
+            <div className="empty-icon">
+              ✓
             </div>
 
-            <div className="task-buttons">
-              <div className="task-text">
-                {task.text}
+            <h3>
+              No tasks yet
+            </h3>
+
+            <p>
+              Add your first task
+              to get started.
+            </p>
+          </div>
+        )}
+
+        {filteredTasks.map(
+          (taskItem) => (
+            <div
+              className="task-card"
+              key={
+                taskItem.id
+              }
+            >
+
+              
+
+              {/* TASK CONTENT */}
+
+              <div className="task-content">
+
+                <div className="task-title">
+                  {/* CHECKMARK */}
+                    <button
+                      className="task-check"
+                      onClick={() =>
+                        completeTask(
+                          taskItem.id
+                        )
+                      }
+                      title="Complete task"
+                    >
+                      ✓
+                    </button>
+                  {
+                    taskItem.text
+                  }
+                  <div className="task-info">
+
+                  <span>
+                    📅{" "}
+                    {formatDisplayDate(
+                      taskItem.dueDate
+                    )}
+                  </span>
+
+                  <span>
+                    ⏰{" "}
+                    {
+                      taskItem.reminder
+                    }
+                  </span>
+
+                  {taskItem.repeat !==
+                    "none" && (
+                    <span>
+                      🔁{" "}
+                      {
+                        taskItem.repeat
+                      }
+                    </span>
+                  )}
+
+                </div>
+                </div>
+
+                
+
               </div>
 
-              <button
-                onClick={() =>
-                  toggleTask(task.id)
-                }
-              >
-                {task.completed
-                  ? "Undo"
-                  : "Complete"}
-              </button>
+              {/* THREE DOTS */}
 
-              <button
-                onClick={() =>
-                  editTask(task.id)
-                }
-              >
-                Edit
-              </button>
+              <div className="task-menu-wrapper">
 
-              <button
-                onClick={() =>
-                  deleteTask(task.id)
-                }
-              >
-                Delete
-              </button>
+                <button
+                  className="dots-button"
+                  onClick={() =>
+                    setOpenMenuId(
+                      openMenuId ===
+                        taskItem.id
+                        ? null
+                        : taskItem.id
+                    )
+                  }
+                >
+                  ⋮
+                </button>
+
+                {openMenuId ===
+                  taskItem.id && (
+                  <div className="task-menu">
+
+                    <button
+                      onClick={() =>
+                        startEditTask(
+                          taskItem
+                        )
+                      }
+                    >
+                      ✏️ Edit
+                    </button>
+
+                    <button
+                      onClick={() =>
+                        deleteTask(
+                          taskItem.id
+                        )
+                      }
+                    >
+                      🗑️ Delete
+                    </button>
+
+                  </div>
+                )}
+
+              </div>
+
             </div>
-          </li>
-        ))}
-      </ul>
+          )
+        )}
+
+      </div>
+
+
+
+      {/* ===================================================
+          DATE/TIME POPUP
+      =================================================== */}
+
+        {/* ===================================================
+    DATE / TIME / REPEAT POPUP
+=================================================== */}
+
+
+
+{showDateTimePopup && (
+  <div className="calendar-overlay">
+
+    <div className="calendar-modal">
+
+      {/* HEADER */}
+
+      <div className="calendar-header">
+
+        <button
+          className="calendar-nav-button"
+          onClick={() =>
+            changeCalendarMonth(-1)
+          }
+        >
+          ‹
+        </button>
+
+        <h3>
+          {getMonthName(
+            calendarMonth
+          )}
+        </h3>
+
+        <button
+          className="calendar-nav-button"
+          onClick={() =>
+            changeCalendarMonth(1)
+          }
+        >
+          ›
+        </button>
+
+      </div>
+
+
+      {/* WEEK DAYS */}
+
+      <div className="calendar-weekdays">
+
+        <span>Sun</span>
+        <span>Mon</span>
+        <span>Tue</span>
+        <span>Wed</span>
+        <span>Thu</span>
+        <span>Fri</span>
+        <span>Sat</span>
+
+      </div>
+
+
+      {/* CALENDAR */}
+
+      <div className="calendar-grid">
+
+        {getCalendarDays(
+          calendarMonth
+        ).map((day, index) => {
+
+          if (!day) {
+            return (
+              <div
+                key={index}
+                className="calendar-empty"
+              />
+            );
+          }
+
+          const year =
+            calendarMonth.getFullYear();
+
+          const month =
+            String(
+              calendarMonth.getMonth() + 1
+            ).padStart(2, "0");
+
+          const dayString =
+            String(day).padStart(2, "0");
+
+          const dateString =
+            `${year}-${month}-${dayString}`;
+
+          const isSelected =
+            dueDate === dateString;
+
+          const isToday =
+            dateString === getToday();
+
+          return (
+            <button
+              key={dateString}
+              className={`
+                calendar-day
+                ${isSelected ? "selected-day" : ""}
+                ${isToday ? "today-day" : ""}
+              `}
+              onClick={() =>
+                selectCalendarDate(day)
+              }
+            >
+              {day}
+            </button>
+          );
+        })}
+
+      </div>
+
+
+      {/* SELECTED DATE */}
+
+      <div className="calendar-selected-date">
+        📅 {formatDisplayDate(dueDate)}
+      </div>
+
+
+      {/* TIME */}
+
+      <div className="calendar-time-row">
+
+        <span>🕐</span>
+
+        <input
+          type="time"
+          value={reminder}
+          onChange={(e) =>
+            setReminder(
+              e.target.value
+            )
+          }
+        />
+
+      </div>
+
+
+      {/* REPEAT */}
+
+      <select
+        className="calendar-repeat"
+        value={repeat}
+        onChange={(e) =>
+          setRepeat(e.target.value)
+        }
+      >
+        <option value="none">
+          No repeat
+        </option>
+
+        <option value="daily">
+          🔁 Every day
+        </option>
+
+        <option value="weekly">
+          📅 Every week
+        </option>
+
+        <option value="monthly">
+          🗓️ Every month
+        </option>
+
+      </select>
+
+
+      {/* DONE */}
+
+      <button
+        className="calendar-done"
+        onClick={() =>
+          setShowDateTimePopup(false)
+        }
+      >
+        Done
+      </button>
+
+    </div>
+
+  </div>
+)}
+     
+
+     {/* ===================================================
+    EDIT TASK POPUP
+=================================================== */}
+
+{editingTask && (
+  <div className="calendar-overlay">
+
+    <div className="calendar-modal edit-task-modal">
+
+      {/* HEADER */}
+
+      <div className="calendar-header">
+
+        <h3>Edit Task</h3>
+
+        <button
+          className="calendar-nav-button"
+          onClick={() =>
+            setEditingTask(null)
+          }
+        >
+          ✕
+        </button>
+
+      </div>
+
+
+      {/* TASK */}
+
+      <input
+        className="edit-task-input"
+        type="text"
+        value={editingTask.text}
+        onChange={(e) =>
+          setEditingTask({
+            ...editingTask,
+            text: e.target.value,
+          })
+        }
+        placeholder="Task name"
+        autoFocus
+      />
+
+
+      {/* DATE */}
+
+      <button
+        className="edit-date-button"
+        onClick={() => {
+          const selectedDate = new Date(
+            editingTask.dueDate + "T00:00:00"
+          );
+
+          setCalendarMonth(selectedDate);
+        }}
+      >
+        📅{" "}
+        {formatDisplayDate(
+          editingTask.dueDate
+        )}
+      </button>
+
+
+      {/* DATE INPUT */}
+
+      <input
+        className="edit-date-input"
+        type="date"
+        value={editingTask.dueDate}
+        onChange={(e) =>
+          setEditingTask({
+            ...editingTask,
+            dueDate: e.target.value,
+          })
+        }
+      />
+
+
+      {/* TIME */}
+
+      <div className="edit-time-row">
+
+        <span>🕐</span>
+
+        <input
+          type="time"
+          value={editingTask.reminder}
+          onChange={(e) =>
+            setEditingTask({
+              ...editingTask,
+              reminder: e.target.value,
+            })
+          }
+        />
+
+      </div>
+
+
+      {/* REPEAT */}
+
+      <select
+        className="calendar-repeat"
+        value={editingTask.repeat}
+        onChange={(e) =>
+          setEditingTask({
+            ...editingTask,
+            repeat: e.target.value,
+          })
+        }
+      >
+        <option value="none">
+          No repeat
+        </option>
+
+        <option value="daily">
+          🔁 Every day
+        </option>
+
+        <option value="weekly">
+          📅 Every week
+        </option>
+
+        <option value="monthly">
+          🗓️ Every month
+        </option>
+      </select>
+
+
+      {/* ACTIONS */}
+
+      <div className="edit-task-actions">
+
+        <button
+          className="edit-save-button"
+          onClick={saveEditedTask}
+        >
+          Save Changes
+        </button>
+
+        <button
+          className="edit-cancel-button"
+          onClick={() =>
+            setEditingTask(null)
+          }
+        >
+          Cancel
+        </button>
+
+      </div>
+
+    </div>
+
+  </div>
+)}
+
+   
+     
+
     </div>
   );
 }
